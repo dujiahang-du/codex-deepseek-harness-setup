@@ -11,7 +11,7 @@ import tempfile
 from uuid import uuid4
 
 
-VERSION = "0.2.2-rc.5"
+VERSIONS = ("0.2.2-rc.5", "0.3.0-rc.2")
 OVERLAY = Path(__file__).resolve().with_name("account.patch.yml")
 PROVIDER = "deepseek-account"
 ROUTES = {
@@ -63,8 +63,8 @@ def runtime(cli_hint, config):
     resources = exe.parent / "resources"
     manifest = resources / "runtime/primary-runtime/runtime.json"
     build = json.loads(manifest.read_text(encoding="utf-8-sig"))
-    if (build["desktopVersion"], build["platform"], build["arch"]) != (VERSION, "win32", "x64"):
-        raise ValueError(f"Retest the worker before using it on a build other than Windows x64 {VERSION}.")
+    if build["desktopVersion"] not in VERSIONS or (build["platform"], build["arch"]) != ("win32", "x64"):
+        raise ValueError(f"Retest the worker before using it on a build other than Windows x64 {VERSIONS}.")
     cli = resources / "app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js"
     if not exe.is_file() or not (resources / "app.asar").is_file():
         raise ValueError("The official DeepSeek Harness executable or app.asar is missing.")
@@ -99,7 +99,9 @@ def summarize(output, exit_code):
         raise ValueError(f"Worker failed (exit {exit_code}, status {detail}). Session: {session_id or 'unavailable'}.")
     if session_id is None or final.get("sessionId") != session_id:
         raise ValueError("Could not match the completed answer to its Harness session.")
-    return {"session_id": session_id, "status": reason, "tools": list(tools.values()), "answer": answer}
+    failed = [item["tool"] for item in tools.values() if item["status"] != "completed"]
+    return {"session_id": session_id, "status": reason, "tools": list(tools.values()),
+            "unsuccessful_tools": failed, "verification": "requires_review", "answer": answer}
 
 
 def notify_desktop(session_id, env):

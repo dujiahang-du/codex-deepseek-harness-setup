@@ -6,6 +6,8 @@ Give Codex a task in plain language. It can handle a quick check, delegate a foc
 
 Use it for scoped development work, release checks, document comparisons, and batch file reviews. The setup uses Windows x64, defaults to read-only delegation, and has been tested with **DeepSeek Harness 0.2.2-rc.5**.
 
+Windows x64 0.3.0-rc.2 was smoke-tested for Headless reads and Web startup. Select the updated executable with --harness-exe. Back up custom files before merging conflicts. Worker verification requires independent checks, even when unsuccessful_tools is empty.
+
 Completed Headless and Orchestrator tasks appear automatically in **Harness Desktop → Context Insights**. A follow-up keeps its tool calls in the original session's trace.
 
 > Audit this release packet against the approved rules. Verify the totals and cite the source rows. Choose any specialist reviews you need, keep the inputs read-only, and show me the final decision and its evidence.

@@ -1,5 +1,6 @@
 """Install the pinned Codex–Harness Orchestrator in a dedicated Windows profile."""
 import argparse
+from launch import VERSIONS
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
@@ -173,7 +174,7 @@ def replace_instruction(path, old, updated):
 PREVIOUS_WORKER_FILE_HASHES = {
     Path("SKILL.md"): {"5a83332458469e3c28a77813484f350d31c84c403140151b0f12792a29af5df4", "783bc2b9a3ecd607258e4aae46fcc93ad933b3401d88473ea7715ec703297d9b", "0306434a78b4e3159e98cfdfebf2898e9da936ea1712b0b435adaa3ad3123815", 'e40334b17859ef7f5bfb72967fbfceb4d131e098d6ace0205266b4016f9e9f68'},
     Path("agents/openai.yaml"): {"82459be0225d90a6716537aad3776e4289159b3b4f211ef67d4041b60dd0865c"},
-    Path("scripts/run_worker.py"): {"ec5a16282a9882366bf73cacd9ca934c5cc2b84344dd92cfc7ee1123ce75c0ef", "3607caa5cdfe738804e3d75d01d35745e1f38146e3a989f465837c3740ea4491", "4b7208d6462516fb686540e07c8a68cb83d9d123ceb0f689d20ee5fb1bc6a375", 'c15fedd3e055c8213c0acf2f22cdbdc688222a39270a9da2ecc2b81070d0afae'},
+    Path("scripts/run_worker.py"): {"ec5a16282a9882366bf73cacd9ca934c5cc2b84344dd92cfc7ee1123ce75c0ef", "3607caa5cdfe738804e3d75d01d35745e1f38146e3a989f465837c3740ea4491", "4b7208d6462516fb686540e07c8a68cb83d9d123ceb0f689d20ee5fb1bc6a375", 'c15fedd3e055c8213c0acf2f22cdbdc688222a39270a9da2ecc2b81070d0afae', "ee159716863919eef48a8ef224895d42dea18170b710b8357a7055598724c20f", "1dfc6883ae056a07e86292c491debadda55bb5f20bec3883bacaccf804dee058"},
 }
 
 
@@ -197,19 +198,36 @@ def worker_plan(source, codex, exe):
         raise ValueError("The Codex worker destination or locator is redirected. It was kept.")
     current = worker_files(target) if target.is_dir() else None
     if target.exists() and current != expected:
-        if current is None or current.keys() != expected.keys() or any(
-            sha256(data.replace(b"\r\n", b"\n")).hexdigest() not in PREVIOUS_WORKER_FILE_HASHES.get(relative, ())
-            for relative, data in current.items()
-            if data.replace(b"\r\n", b"\n") != expected[relative].replace(b"\r\n", b"\n")
-        ):
-            raise ValueError("The existing Codex worker Skill differs from the setup package. It was kept.")
+        existing = current or {}
+        missing = sorted(str(relative) for relative in expected.keys() - existing.keys())
+        extra = sorted(str(relative) for relative in existing.keys() - expected.keys())
+        modified = sorted(
+            str(relative) for relative, data in existing.items()
+            if relative in expected
+            and data.replace(b"\r\n", b"\n") != expected[relative].replace(b"\r\n", b"\n")
+            and sha256(data.replace(b"\r\n", b"\n")).hexdigest() not in PREVIOUS_WORKER_FILE_HASHES.get(relative, ())
+        )
+        if current is None or missing or extra or modified:
+            # 冲突时保留既有 Skill，只报告相对路径并提示备份后手工合并，避免输出文件正文。
+            details = [
+                f"{label}: {', '.join(paths)}"
+                for label, paths in (("modified", modified), ("missing", missing), ("extra", extra))
+                if paths
+            ]
+            if current is None:
+                details.insert(0, "target is not a directory")
+            raise ValueError(
+                "The existing Codex worker Skill differs from the setup package. It was kept without overwriting files. "
+                "Conflicting relative paths: " + "; ".join(details or ["content mismatch"])
+                + ". Back up the existing Skill directory and manually merge these files, then rerun the installer."
+            )
     saved = locator.read_bytes() if locator.exists() else None
     saved_locator = json.loads(saved.decode("utf-8-sig")) if saved is not None else {}
     if saved is not None:
         if (not isinstance(saved_locator, dict) or not set(saved_locator) <= {"harness_exe", "language"}
                 or saved_locator.get("language", "auto") not in tuple(LANGUAGES)
                 or not isinstance(saved_locator.get("harness_exe"), str)
-                or Path(saved_locator["harness_exe"]).resolve() != exe):
+                or not Path(saved_locator["harness_exe"]).is_absolute()):
             raise ValueError("The existing Codex worker locator differs from the selected Harness. It was kept.")
     return target, locator, expected, current, saved, saved_locator.get("language", "auto")
 
@@ -408,6 +426,15 @@ def configure_web_patch(profile, module, credentials, language, shell_module):
         replace_instruction(patch, old, configured)
 
 
+def launcher_settings_match(text, settings, previous):
+    saved = json.loads(text)
+    if not isinstance(saved, dict) or not isinstance(saved.get("harness_exe"), str):
+        return False
+    if not Path(saved["harness_exe"]).is_absolute():
+        return False
+    return {**saved, "harness_exe": settings["harness_exe"]} in (settings, previous)
+
+
 def trace_plan(daily, managed, settings, privacy):
     module = managed / TRACE_MODULE
     overlay = managed / "desktop-trace.patch.yml"
@@ -432,9 +459,10 @@ def trace_plan(daily, managed, settings, privacy):
         if old is not None:
             normalized = old.decode("utf-8-sig").replace("\r\n", "\n")
             known = (
-                path == launch and sha256(normalized.encode("utf-8")).hexdigest() == PREVIOUS_LAUNCH_HASH
+                path == launch and sha256(normalized.encode("utf-8")).hexdigest() in (PREVIOUS_LAUNCH_HASH,
+                    "9a9095b154e9d0d3fce3db725dad1088cfc54c1c6ddaed2da5b3deeeea2fcb47")
                 or path == overlay and normalized in legacy | {current}
-                or path == settings_file and json.loads(normalized) in (settings, previous_settings)
+                or path == settings_file and launcher_settings_match(normalized, settings, previous_settings)
                 or path in (launch, module) and normalized.encode("utf-8") == new
             )
             if not known:
@@ -505,8 +533,8 @@ def main():
     exe = args.harness_exe.resolve(strict=True)
     node = args.node_exe.resolve(strict=True)
     runtime = json.loads((exe.parent / "resources/runtime/primary-runtime/runtime.json").read_text(encoding="utf8"))
-    if (runtime["desktopVersion"], runtime["platform"], runtime["arch"]) != ("0.2.2-rc.5", "win32", "x64"):
-        raise ValueError("This integration was tested only against Windows x64 Harness 0.2.2-rc.5.")
+    if runtime["desktopVersion"] not in VERSIONS or (runtime["platform"], runtime["arch"]) != ("win32", "x64"):
+        raise ValueError(f"Supported Windows x64 Harness builds: {VERSIONS}")
     codex = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     daily = Path(os.environ.get("DSH_HOME") or Path.home() / ".dsh")
     credentials = daily / ".credentials.yaml"

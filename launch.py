@@ -14,7 +14,7 @@ import webbrowser
 
 
 BASE = Path(__file__).resolve().parent
-VERSION = "0.2.2-rc.5"
+VERSIONS = ("0.2.2-rc.5", "0.3.0-rc.2")
 
 
 def stop(process):
@@ -75,8 +75,8 @@ def main():
     node = Path(cfg["node_exe"]).resolve(strict=True)
     resources = exe.parent / "resources"
     build = json.loads((resources / "runtime/primary-runtime/runtime.json").read_text(encoding="utf-8-sig"))
-    if build["desktopVersion"] != VERSION or build["arch"] != "x64":
-        raise ValueError(f"Retest the Gateway setup before using a version other than Windows x64 {VERSION}.")
+    if build["desktopVersion"] not in VERSIONS or (build["platform"], build["arch"]) != ("win32", "x64"):
+        raise ValueError(f"Retest the Gateway setup before using a version other than Windows x64 {VERSIONS}.")
     native_cli = resources / "app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js"
     bridge_cli = (BASE / "upstream/dist/index.js").resolve(strict=True)
     dsh_home = BASE / "harness-home"
@@ -101,7 +101,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix="bridge-") as worker_state:
             bridge_env = {**filtered_env(), "DSH_HOST_PROTOCOL": "gateway", "DSH_HOST_URL": origin,
                           "DSH_CONNECT_ORIGIN": origin, "DSH_CONNECT_TOKEN": token,
-                          "DSH_BRIDGE_HOME": worker_state, "DSH_HOME": str(dsh_home), "DSH_HOST_VERSION": VERSION}
+                          "DSH_BRIDGE_HOME": worker_state, "DSH_HOME": str(dsh_home), "DSH_HOST_VERSION": build["desktopVersion"]}
             bridge = subprocess.Popen([str(node), str(bridge_cli)], cwd=BASE, env=bridge_env)
             try:
                 return bridge.wait()
