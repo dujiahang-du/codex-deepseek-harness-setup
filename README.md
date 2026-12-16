@@ -31,7 +31,7 @@ python .\install.py --harness-exe "<absolute path to DeepSeek Harness.exe>" --no
 
 4. Start a new Codex chat in the project you want to work on. Ask for a read-only review or request a [project change](#authorized-project-changes). The [synthetic smoke tests](#verify-with-synthetic-data) cover both routes.
 
-Setup fetches the pinned bridge, its locked dependencies, and Desktop Context Insights 0.86.0 when needed. It uses `~/.codex` or your existing `CODEX_HOME`, backs up managed files when upgrading known versions, and preserves conflicting custom files. The isolated launcher and its local state live under `integrations/dsh-orchestrator` in that root. The launcher uses your installed Harness and its local sign-in.
+Setup fetches the pinned bridge, its locked dependencies, and Desktop Context Insights 0.95.3 when needed. It uses `~/.codex` or your existing `CODEX_HOME`, backs up managed files when upgrading known versions, and preserves conflicting custom files. The isolated launcher and its local state live under `integrations/dsh-orchestrator` in that root. The launcher uses your installed Harness and its local sign-in.
 
 | Installed component | What it does |
 |---|---|
@@ -150,8 +150,10 @@ To roll back a known upgrade, check for subsequent edits and use the Worker, pol
 
 ## Pinned source
 
-Setup builds Orchestrator from [Fly2Kiana/Codex-DSH-Orchestrator](https://github.com/Fly2Kiana/Codex-DSH-Orchestrator) at commit `428c69f590d569b0c7cfbdb831bfa88beedc938b` and installs [Context Insights 0.86.0](https://www.npmjs.com/package/dsh-context/v/0.86.0). These components retain their upstream licenses.
+Setup builds Orchestrator from [Fly2Kiana/Codex-DSH-Orchestrator](https://github.com/Fly2Kiana/Codex-DSH-Orchestrator) at commit `428c69f590d569b0c7cfbdb831bfa88beedc938b` and installs [Context Insights 0.95.3](https://www.npmjs.com/package/dsh-context/v/0.95.3). These components retain their upstream licenses.
 
 ## License
 
 The original code and documentation in this project are available under the [MIT License](LICENSE). For bundled or referenced third-party components, see [Third-Party Notices](THIRD_PARTY_NOTICES.md).
+
+Existing dsh-context 0.86.0 and 0.95.3 installations are supported. Fresh installs default to 0.95.3. The MCP Manager Plus plugin is optional.

@@ -138,7 +138,17 @@ function refreshDesktop(ctx, home) {
     async function post(path, body) {
       const origin = ctx.webServer.protocol + "//127.0.0.1:" + ctx.webServer.port;
       if (!cookie) {
-        const boot = await fetch(ctx.connection.authenticatedUrl(origin), {
+        let login = ctx.connection.authenticatedUrl?.(origin);
+        if (!login) {
+          const entries = [];
+          ctx.emit(ctx.webServer, "webserver/entry-url", origin, entries);
+          login = entries.find(entry => {
+            const url = new URL(entry.url);
+            return url.origin === origin && url.pathname === "/" && url.searchParams.has("token");
+          })?.url;
+        }
+        if (!login) throw new Error("Desktop local login entry unavailable");
+        const boot = await fetch(login, {
           redirect: "manual", signal: AbortSignal.timeout(4000),
         });
         await boot.arrayBuffer();

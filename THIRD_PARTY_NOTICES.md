@@ -2,7 +2,7 @@
 
 This project uses [Codex-DSH-Orchestrator](https://github.com/Fly2Kiana/Codex-DSH-Orchestrator/tree/428c69f590d569b0c7cfbdb831bfa88beedc938b), a derivative of [dsh-Agentlink](https://github.com/hootandy321/dsh-Agentlink). Its original MIT copyright and license apply to the upstream code, including excerpts used in the compatibility patches. The portable archive retains the upstream `bridge/LICENSE` and `bridge/NOTICE`.
 
-[Context Insights 0.86.0](https://www.npmjs.com/package/dsh-context/v/0.86.0) is distributed under [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0). Its package retains its own license. Bundled Orchestrator dependencies retain their respective package notices.
+[Context Insights 0.95.3](https://www.npmjs.com/package/dsh-context/v/0.95.3) is distributed under [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0). Its package retains its own license. Bundled Orchestrator dependencies retain their respective package notices.
 
 ## Orchestrator and dsh-Agentlink license
 
@@ -27,3 +27,5 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Existing dsh-context 0.86.0 and 0.95.3 installations are supported. Fresh installs default to 0.95.3. The MCP Manager Plus plugin is optional.

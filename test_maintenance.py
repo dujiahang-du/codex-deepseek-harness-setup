@@ -23,6 +23,19 @@ class MaintenanceTests(unittest.TestCase):
     def restore(self):
         install.restore_worker(self.plan(), self.exe, "auto")
 
+    def insights_profile(self, name, declared, actual):
+        # 构建临时 Desktop profile，写入 dsh-context 声明版本与实装 package.json。
+        profile = self.root / "profiles" / name
+        package = profile / "node_modules" / install.INSIGHTS / "package.json"
+        package.parent.mkdir(parents=True)
+        manifest = {
+            "dsh": {"profile": {"bundles": list(install.WEB_BUNDLES)}},
+            "dependencies": {install.INSIGHTS: declared},
+        }
+        (profile / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+        package.write_text(json.dumps({"version": actual}), encoding="utf-8")
+        return profile
+
     def test_repeat_and_relocate(self):
         self.restore()
         self.exe = self.root / "new/DeepSeek Harness.exe"
@@ -64,3 +77,25 @@ class MaintenanceTests(unittest.TestCase):
     def test_versions_match(self):
         worker = runpy.run_path(str(self.worker / "scripts/run_worker.py"))
         self.assertEqual(worker["VERSIONS"], install.VERSIONS)
+
+    def test_desktop_insights_supported_versions_reuse(self):
+        # 声明与实装版本一致且属于支持范围时，应判定为复用（无需安装）。
+        for version in ("0.86.0", "0.95.3"):
+            with self.subTest(version=version):
+                profile = self.insights_profile(f"supported-{version}", version, version)
+                self.assertFalse(install.desktop_insights_plan(profile))
+
+    def test_desktop_insights_mismatch_or_unknown_rejected(self):
+        # 声明与实装版本不一致或出现未知版本时，应拒绝并保留现有插件。
+        cases = (
+            ("mismatch-86-95", "0.86.0", "0.95.3"),
+            ("mismatch-95-86", "0.95.3", "0.86.0"),
+            ("unknown-both", "0.99.0", "0.99.0"),
+            ("unknown-declared", "0.99.0", "0.86.0"),
+            ("unknown-actual", "0.95.3", "0.99.0"),
+        )
+        for name, declared, actual in cases:
+            with self.subTest(name=name):
+                profile = self.insights_profile(name, declared, actual)
+                with self.assertRaises(ValueError):
+                    install.desktop_insights_plan(profile)

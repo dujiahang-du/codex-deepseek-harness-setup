@@ -46,9 +46,11 @@ UPGRADABLE_POLICIES = {
 }
 WORKER_SOURCE = HERE / "skills/deepseek-harness-worker"
 INSIGHTS = "dsh-context"
-INSIGHTS_VERSION = "0.86.0"
-INSIGHTS_ARCHIVE = f"{INSIGHTS}-{INSIGHTS_VERSION}.tgz"
-INSIGHTS_ARCHIVE_HASH = "8792e42b833fc8086ff5605bf11041fdc6d9af1baa753a69781fa42f0d3fee73"
+INSIGHTS_VERSION = "0.95.3"
+INSIGHTS_HASHES = {
+    "0.86.0": "8792e42b833fc8086ff5605bf11041fdc6d9af1baa753a69781fa42f0d3fee73",
+    "0.95.3": "895b92ea4f92f3285e63f5b4f029fd3d6f44d67862c44062fa52ce0232ffe291",
+}
 WEB_BUNDLES = ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app"]
 TRACE_MODULE = "desktop-trace-catalog.mjs"
 LANGUAGE_MODULE = "handoff-language.mjs"
@@ -278,30 +280,44 @@ def install_insights(profile, exe, dsh_home):
     cli = exe.parent / "resources/runtime/cli/bin/dsh.cmd"
     if not cli.is_file():
         raise ValueError("The official bundled CLI is required for Context Insights.")
-    bundled = HERE / "vendor" / INSIGHTS_ARCHIVE
-    saved = profile / INSIGHTS_ARCHIVE
-    spec = f"{INSIGHTS}@{INSIGHTS_VERSION}"
+    version = insights_version(profile) or INSIGHTS_VERSION
+    archive = f"{INSIGHTS}-{version}.tgz"
+    bundled = HERE / "vendor" / archive
+    saved = profile / archive
+    spec = f"{INSIGHTS}@{version}"
     if bundled.is_file() or saved.is_file():
         if saved.is_symlink():
             raise ValueError("The saved Context Insights package is redirected. It was kept.")
         data = (saved if saved.is_file() else bundled).read_bytes()
-        if sha256(data).hexdigest() != INSIGHTS_ARCHIVE_HASH:
+        if sha256(data).hexdigest() != INSIGHTS_HASHES[version]:
             raise ValueError("The Context Insights package checksum differs from the pinned distribution.")
         if not saved.exists():
             replace_instruction(saved, b"", data)
-        spec = "./" + INSIGHTS_ARCHIVE
+        spec = "./" + archive
     run([cli, "plugin", "--profile", profile.name, "add", spec,
          "--save-exact", "--ignore-scripts", "--registry=https://registry.npmjs.org"],
         cwd=profile, env={**os.environ, "DSH_HOME": str(dsh_home)})
 
 
-def pinned_insights_spec(profile, value):
-    if value in (None, INSIGHTS_VERSION):
-        return True
-    if not isinstance(value, str) or not value.startswith("file:"):
-        return False
-    saved = profile / INSIGHTS_ARCHIVE
-    return not saved.is_symlink() and (profile / value[5:]).resolve() == saved.resolve()
+def insights_version(profile):
+    info = json.loads((profile / "package.json").read_text(encoding="utf-8-sig"))
+    declared = info.get("dependencies", {}).get(INSIGHTS)
+    package = profile / "node_modules" / INSIGHTS / "package.json"
+    actual = json.loads(package.read_text(encoding="utf-8-sig"))["version"] if package.is_file() else None
+    if isinstance(declared, str) and declared.startswith("file:"):
+        for version, checksum in INSIGHTS_HASHES.items():
+            saved = profile / f"{INSIGHTS}-{version}.tgz"
+            if (not saved.is_symlink() and saved.is_file()
+                    and (profile / declared[5:]).resolve() == saved.resolve()
+                    and sha256(saved.read_bytes()).hexdigest() == checksum):
+                declared = version
+                break
+    for value in (declared, actual):
+        if value is not None and value not in INSIGHTS_HASHES:
+            raise ValueError(f"Unsupported Context Insights version in {profile}: {value}")
+    if declared and actual and declared != actual:
+        raise ValueError(f"Context Insights mismatch in {profile}: {declared} vs {actual}")
+    return declared or actual
 
 
 def configure_web(profile, exe, dsh_home, add_insights):
@@ -315,8 +331,8 @@ def configure_web(profile, exe, dsh_home, add_insights):
     if not set(WEB_BUNDLES) <= set(info["dsh"]["profile"]["bundles"]):
         raise ValueError("The managed Web profile lacks the official base bundles.")
     installed = info.get("dependencies", {}).get(INSIGHTS)
-    if add_insights and not pinned_insights_spec(profile, installed):
-        raise ValueError("The installed Context Insights version differs from the pin.")
+    if add_insights:
+        insights_version(profile)
     if add_insights and (installed is None or not (profile / "node_modules" / INSIGHTS / "package.json").is_file()):
         install_insights(profile, exe, dsh_home)
 
@@ -332,10 +348,8 @@ def desktop_insights_plan(profile):
         raise ValueError("The Desktop profile lacks the official base bundles.")
     installed = info.get("dependencies", {}).get(INSIGHTS)
     package = profile / "node_modules" / INSIGHTS / "package.json"
-    actual = json.loads(package.read_text(encoding="utf-8-sig"))["version"] if package.is_file() else None
-    if not pinned_insights_spec(profile, installed) or actual not in (None, INSIGHTS_VERSION):
-        raise ValueError(f"Desktop Context Insights must use {INSIGHTS_VERSION}. The existing plugin was kept.")
-    return installed is None or actual is None
+    insights_version(profile)
+    return installed is None or not package.is_file()
 
 
 def configure_desktop_insights(profile, exe, daily, install_plugin):
@@ -461,6 +475,7 @@ def trace_plan(daily, managed, settings, privacy):
             known = (
                 path == launch and sha256(normalized.encode("utf-8")).hexdigest() in (PREVIOUS_LAUNCH_HASH,
                     "9a9095b154e9d0d3fce3db725dad1088cfc54c1c6ddaed2da5b3deeeea2fcb47")
+                or path == module and sha256(normalized.encode("utf-8")).hexdigest() == "551622219c8b35b4fedca1eefb831d16bdc7b9fe60932cd2bf072623db31603c"
                 or path == overlay and normalized in legacy | {current}
                 or path == settings_file and launcher_settings_match(normalized, settings, previous_settings)
                 or path in (launch, module) and normalized.encode("utf-8") == new
@@ -576,7 +591,7 @@ def main():
     print(f"Targets: {cfg.name} (MCP), {instructions.name} (automatic delegation), {managed}", flush=True)
     print(f"Worker Skill and executable locator: {worker[0]}, {worker[1]}", flush=True)
     print(f"Harness handoff language: {language}", flush=True)
-    print(f"Desktop Context Insights {INSIGHTS_VERSION}: {'install' if install_plugin else 'reuse'}", flush=True)
+    print(f"Desktop Context Insights {insights_version(desktop_profile) or INSIGHTS_VERSION}: {'install' if install_plugin else 'reuse'}", flush=True)
     print(f"Desktop trace setup: {len(trace)} file update(s); optional Web viewer: {args.context_insights}", flush=True)
     if not args.apply:
         print("Plan only. Use --apply to install.")

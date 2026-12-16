@@ -31,7 +31,7 @@ python .\install.py --harness-exe "<absolute path to DeepSeek Harness.exe>" --no
 
 4. 在要操作的项目中创建新的 Codex 聊天。你可以要求只读复核，也可以说明要[实现什么改动](#项目内修改)。可以用[合成数据验证](#用合成数据验证)分别测试两条路线。
 
-安装器按需获取固定版本的桥接器、锁定的依赖和桌面版上下文洞察 0.86.0，使用 `~/.codex` 或已配置的 `CODEX_HOME`。升级已知版本时会备份托管文件。遇到冲突的自定义文件会保留。独立启动器及本机状态位于该目录下的 `integrations/dsh-orchestrator`。运行时复用本机安装的 Harness 及其登录状态。
+安装器按需获取固定版本的桥接器、锁定的依赖和桌面版上下文洞察 0.95.3，使用 `~/.codex` 或已配置的 `CODEX_HOME`。升级已知版本时会备份托管文件。遇到冲突的自定义文件会保留。独立启动器及本机状态位于该目录下的 `integrations/dsh-orchestrator`。运行时复用本机安装的 Harness 及其登录状态。
 
 | 安装组件 | 用途 |
 |---|---|
@@ -152,8 +152,10 @@ Headless 和独立 Web 配置默认停用额外会话日志上报和反馈遥测
 
 ## 固定来源
 
-安装器使用 [Fly2Kiana/Codex-DSH-Orchestrator](https://github.com/Fly2Kiana/Codex-DSH-Orchestrator) 的提交 `428c69f590d569b0c7cfbdb831bfa88beedc938b` 构建 Orchestrator，并安装[上下文洞察 0.86.0](https://www.npmjs.com/package/dsh-context/v/0.86.0)。组件保留上游许可。
+安装器使用 [Fly2Kiana/Codex-DSH-Orchestrator](https://github.com/Fly2Kiana/Codex-DSH-Orchestrator) 的提交 `428c69f590d569b0c7cfbdb831bfa88beedc938b` 构建 Orchestrator，并安装[上下文洞察 0.95.3](https://www.npmjs.com/package/dsh-context/v/0.95.3)。组件保留上游许可。
 
 ## 许可证
 
 本项目的原创代码和文档采用 [MIT 许可](LICENSE)。随包分发或引用的第三方组件适用各自的许可，见[第三方许可声明](THIRD_PARTY_NOTICES.md)。
+
+已有 0.86.0 和 0.95.3 可复用。桌面和独立 Web 分别校验声明与实际版本。新装默认使用 0.95.3，无需 dsh-mcp-manager-plus。
